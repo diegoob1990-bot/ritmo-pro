@@ -2,12 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { athletes, weightLogs } from "@/db/schema";
 import { asc } from "drizzle-orm";
-import { ensureSeeded } from "@/lib/seed";
 import { getDefaultDaysForAvailability } from "@/lib/coaching-engine";
 
 export async function GET() {
   try {
-    await ensureSeeded();
     const list = await db.select().from(athletes).orderBy(asc(athletes.id));
     return NextResponse.json({ athletes: list });
   } catch (error) {
@@ -31,7 +29,7 @@ export async function POST(req: NextRequest) {
     const experienceLevel = String(body.experienceLevel ?? "iniciante");
     const runningExperienceDuration = String(body.runningExperienceDuration ?? "menos_3_meses");
     const runDaysPerWeek = Math.max(2, Math.min(6, Number(body.runDaysPerWeek ?? 3)));
-    const strengthDaysPerWeek = Math.max(2, Math.min(4, Number(body.strengthDaysPerWeek ?? 2)));
+    const strengthDaysPerWeek = Math.max(0, Math.min(7, Number(body.strengthDaysPerWeek ?? 2)));
     const mainGoal = String(body.mainGoal ?? "5km");
     const injuryHistory = String(body.injuryHistory ?? "").trim();
 
@@ -60,53 +58,72 @@ export async function POST(req: NextRequest) {
     if (!Number.isFinite(heightCm) || heightCm < 120 || heightCm > 230) {
       return NextResponse.json({ error: "Altura inválida." }, { status: 400 });
     }
+    if (!["masculino", "feminino", "outro"].includes(sex)) {
+      return NextResponse.json({ error: "Selecione uma opção válida para sexo biológico." }, { status: 400 });
+    }
+    if (!["comecar", "condicionamento", "5km", "10km", "21km", "42km"].includes(mainGoal)) {
+      return NextResponse.json({ error: "Objetivo de corrida inválido ou ainda não disponível." }, { status: 400 });
+    }
+    if (!Number.isInteger(runDaysPerWeek) || !Number.isInteger(strengthDaysPerWeek)) {
+      return NextResponse.json({ error: "Disponibilidade semanal inválida." }, { status: 400 });
+    }
 
     const defaults = getDefaultDaysForAvailability(runDaysPerWeek, strengthDaysPerWeek);
     const preferredRunDays: number[] =
       Array.isArray(body.preferredRunDays) && body.preferredRunDays.length === runDaysPerWeek
         ? body.preferredRunDays.map(Number)
         : defaults.runDaysList;
-    const preferredStrengthDays: number[] =
+    const preferredStrengthDays: number[] = strengthDaysPerWeek === 0 ? [] :
       Array.isArray(body.preferredStrengthDays) && body.preferredStrengthDays.length === strengthDaysPerWeek
         ? body.preferredStrengthDays.map(Number)
-        : defaults.strengthDaysList;
+        : defaults.strengthDaysList.slice(0, strengthDaysPerWeek);
+    const validDays = (days: number[]) =>
+      days.every((day) => Number.isInteger(day) && day >= 1 && day <= 7) && new Set(days).size === days.length;
+    if (!validDays(preferredRunDays) || preferredRunDays.length !== runDaysPerWeek ||
+        !validDays(preferredStrengthDays) || preferredStrengthDays.length !== strengthDaysPerWeek) {
+      return NextResponse.json({ error: "Os dias escolhidos para corrida e musculação são inválidos." }, { status: 400 });
+    }
 
     const now = new Date();
-    const endDate = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+    const cycleDays = mainGoal === "42km" ? 180 : 90;
+    const endDate = new Date(now.getTime() + cycleDays * 24 * 60 * 60 * 1000);
 
-    const [created] = await db
-      .insert(athletes)
-      .values({
-        fullName,
-        age,
-        sex,
+    const created = await db.transaction(async (tx) => {
+      const [athlete] = await tx
+        .insert(athletes)
+        .values({
+          fullName,
+          age,
+          sex,
+          weightKg,
+          heightCm,
+          experienceLevel,
+          runningExperienceDuration,
+          runDaysPerWeek,
+          strengthDaysPerWeek,
+          preferredRunDays,
+          preferredStrengthDays,
+          mainGoal,
+          injuryHistory,
+          maxHrKnown,
+          restingHrKnown,
+          thresholdHrKnown,
+          subscriptionStartDate: now,
+          subscriptionEndDate: endDate,
+          subscriptionStatus: "active",
+          autoRenew: false,
+          planUnlocked: false,
+          currentWeek: 1,
+        })
+        .returning();
+
+      await tx.insert(weightLogs).values({
+        athleteId: athlete.id,
+        recordedAt: now,
         weightKg,
-        heightCm,
-        experienceLevel,
-        runningExperienceDuration,
-        runDaysPerWeek,
-        strengthDaysPerWeek,
-        preferredRunDays,
-        preferredStrengthDays,
-        mainGoal,
-        injuryHistory,
-        maxHrKnown,
-        restingHrKnown,
-        thresholdHrKnown,
-        subscriptionStartDate: now,
-        subscriptionEndDate: endDate,
-        subscriptionStatus: "active",
-        autoRenew: false,
-        planUnlocked: false, // Must complete initial 3 km test first!
-        currentWeek: 1,
-      })
-      .returning();
-
-    await db.insert(weightLogs).values({
-      athleteId: created.id,
-      recordedAt: now,
-      weightKg,
-      notes: "Peso inicial registrado na avaliação",
+        notes: "Peso inicial registrado na avaliação",
+      });
+      return athlete;
     });
 
     return NextResponse.json({ athlete: created }, { status: 201 });

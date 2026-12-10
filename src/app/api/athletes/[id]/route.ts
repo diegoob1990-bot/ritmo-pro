@@ -106,7 +106,7 @@ export async function PATCH(
       updatePayload.injuryHistory = String(body.injuryHistory);
     }
     if (body.currentWeek !== undefined) {
-      updatePayload.currentWeek = Math.max(1, Math.min(12, Number(body.currentWeek)));
+      updatePayload.currentWeek = Math.max(1, Math.min(24, Number(body.currentWeek)));
     }
     if (body.autoRenew !== undefined) {
       updatePayload.autoRenew = Boolean(body.autoRenew);
@@ -115,20 +115,23 @@ export async function PATCH(
     // Transparent subscription actions (renew 90 days, simulate expiry preview, cancel auto-renew)
     if (body.subscriptionAction === "renew_90_days") {
       const now = new Date();
-      const end = new Date(now.getTime() + 90 * 24 * 60 * 60 * 1000);
+      const cycleDays = existing.mainGoal === "42km" ? 180 : 90;
+      const end = new Date(now.getTime() + cycleDays * 24 * 60 * 60 * 1000);
       updatePayload.subscriptionStartDate = now;
       updatePayload.subscriptionEndDate = end;
       updatePayload.subscriptionStatus = "active";
     } else if (body.subscriptionAction === "simulate_expiring_soon") {
       const now = new Date();
-      const start = new Date(now.getTime() - 82 * 24 * 60 * 60 * 1000);
+      const cycleDays = existing.mainGoal === "42km" ? 180 : 90;
+      const start = new Date(now.getTime() - (cycleDays - 8) * 24 * 60 * 60 * 1000);
       const end = new Date(now.getTime() + 8 * 24 * 60 * 60 * 1000);
       updatePayload.subscriptionStartDate = start;
       updatePayload.subscriptionEndDate = end;
       updatePayload.subscriptionStatus = "active";
     } else if (body.subscriptionAction === "simulate_expired") {
       const now = new Date();
-      const start = new Date(now.getTime() - 91 * 24 * 60 * 60 * 1000);
+      const cycleDays = existing.mainGoal === "42km" ? 180 : 90;
+      const start = new Date(now.getTime() - (cycleDays + 1) * 24 * 60 * 60 * 1000);
       const end = new Date(now.getTime() - 1 * 24 * 60 * 60 * 1000);
       updatePayload.subscriptionStartDate = start;
       updatePayload.subscriptionEndDate = end;
@@ -136,7 +139,8 @@ export async function PATCH(
     } else if (body.subscriptionAction === "restore_active") {
       const now = new Date();
       const start = new Date(now.getTime() - 28 * 24 * 60 * 60 * 1000);
-      const end = new Date(start.getTime() + 90 * 24 * 60 * 60 * 1000);
+      const cycleDays = existing.mainGoal === "42km" ? 180 : 90;
+      const end = new Date(start.getTime() + cycleDays * 24 * 60 * 60 * 1000);
       updatePayload.subscriptionStartDate = start;
       updatePayload.subscriptionEndDate = end;
       updatePayload.subscriptionStatus = "active";
@@ -203,5 +207,22 @@ export async function PATCH(
       { error: "Erro ao atualizar dados do aluno." },
       { status: 500 }
     );
+  }
+}
+
+export async function DELETE(
+  _req: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await context.params;
+    const athleteId = Number(id);
+    if (!Number.isInteger(athleteId) || athleteId <= 0) return NextResponse.json({ error: "ID de aluno inválido." }, { status: 400 });
+    const [deleted] = await db.delete(athletes).where(eq(athletes.id, athleteId)).returning({ id: athletes.id });
+    if (!deleted) return NextResponse.json({ error: "Aluno não encontrado." }, { status: 404 });
+    return NextResponse.json({ ok: true, deletedId: deleted.id });
+  } catch (error) {
+    console.error("DELETE /api/athletes/[id] error:", error);
+    return NextResponse.json({ error: "Erro ao excluir aluno." }, { status: 500 });
   }
 }

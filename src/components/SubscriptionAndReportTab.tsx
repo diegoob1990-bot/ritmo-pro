@@ -39,6 +39,7 @@ export function SubscriptionAndReportTab({
   } = data;
 
   const [loadingAction, setLoadingAction] = useState<string | null>(null);
+  const cycleDays = athlete.mainGoal === "42km" ? 180 : 90;
 
   const runSubscriptionAction = async (action: string) => {
     setLoadingAction(action);
@@ -74,7 +75,7 @@ export function SubscriptionAndReportTab({
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
                 <CalendarClock className="h-5 w-5 text-orange-600" />
-                Assinatura e Acesso — Programa de 90 Dias (12 Semanas)
+                Assinatura e Acesso — Programa de {athlete.mainGoal === "42km" ? "180 Dias (24 Semanas)" : "90 Dias (12 Semanas)"}
               </h1>
               {subscription.isExpired ? (
                 <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-3 py-0.5 text-xs font-bold text-rose-800">
@@ -113,7 +114,7 @@ export function SubscriptionAndReportTab({
             </span>
             <span className="font-mono text-2xl font-extrabold tabular-nums text-orange-400">
               {subscription.daysRemaining}{" "}
-              <span className="text-xs font-medium text-slate-300">de 90 dias</span>
+              <span className="text-xs font-medium text-slate-300">de {cycleDays} dias</span>
             </span>
           </div>
         </div>
@@ -121,7 +122,7 @@ export function SubscriptionAndReportTab({
         {/* 90-Day Progress Bar */}
         <div className="space-y-1.5">
           <div className="flex justify-between text-xs font-semibold text-slate-600">
-            <span>Dia {subscription.daysElapsed} de 90</span>
+            <span>Dia {subscription.daysElapsed} de {cycleDays}</span>
             <span>{subscription.progressPercent}% do ciclo percorrido</span>
           </div>
           <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100 border border-slate-200">
@@ -146,7 +147,7 @@ export function SubscriptionAndReportTab({
               Transparência de Cobrança
             </p>
             <p className="text-slate-600 leading-relaxed">
-              Seu plano dá acesso integral por 90 dias (planilha de corrida, zonas, musculação e acompanhamento). Nenhuma nova cobrança é realizada sem sua autorização expressa.
+              Seu plano dá acesso integral por {cycleDays} dias (planilha de corrida, zonas, musculação e acompanhamento). Nenhuma nova cobrança é realizada sem sua autorização expressa.
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-1.5">
@@ -155,7 +156,7 @@ export function SubscriptionAndReportTab({
               Aviso Prévio & Encerramento
             </p>
             <p className="text-slate-600 leading-relaxed">
-              Você recebe um aviso claro nos últimos 14 dias. Ao completar 90 dias, os recursos exclusivos do plano são encerrados automaticamente, preservando seu Relatório Final.
+              Você recebe um aviso claro nos últimos 14 dias. Ao completar {athlete.mainGoal === "42km" ? "180" : "90"} dias, os recursos exclusivos do plano são encerrados automaticamente, preservando seu Relatório Final.
             </p>
           </div>
           <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-4 space-y-1.5">
@@ -164,7 +165,7 @@ export function SubscriptionAndReportTab({
               Cancelamento & Renovação
             </p>
             <p className="text-slate-600 leading-relaxed">
-              Você decide livremente se deseja iniciar um novo ciclo de 12 semanas após a reavaliação final, respeitando integralmente os termos informados na contratação.
+              Você decide livremente se deseja iniciar um novo ciclo após a reavaliação final, respeitando integralmente os termos informados na contratação.
             </p>
           </div>
         </div>
@@ -173,7 +174,7 @@ export function SubscriptionAndReportTab({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-              Testar regras de ciclo (90 dias):
+              Testar regras de ciclo ({cycleDays} dias):
             </span>
             <button
               type="button"
@@ -189,7 +190,7 @@ export function SubscriptionAndReportTab({
               onClick={() => runSubscriptionAction("simulate_expired")}
               className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100 transition"
             >
-              Simular 90 Dias Expirados
+              Simular {cycleDays} Dias Expirados
             </button>
             <button
               type="button"
@@ -209,8 +210,8 @@ export function SubscriptionAndReportTab({
           >
             <RefreshCw className="h-3.5 w-3.5" />
             {subscription.isExpired
-              ? "Autorizar Renovação — Novo Ciclo de 90 Dias"
-              : "Renovar Novo Ciclo (+90 dias)"}
+              ? "Autorizar Renovação — Novo Ciclo de {cycleDays} Dias"
+              : "Renovar Novo Ciclo (+{cycleDays} dias)"}
           </button>
         </div>
       </div>
@@ -224,7 +225,7 @@ export function SubscriptionAndReportTab({
               Documento Oficial do Aluno
             </span>
             <h2 className="mt-2 text-2xl font-extrabold text-slate-900">
-              Relatório Final de Evolução — Ciclo de 12 Semanas
+              Relatório Final de Evolução — Ciclo de {athlete.mainGoal === "42km" ? 24 : 12} Semanas
             </h2>
             <p className="text-xs text-slate-500 mt-1">
               Atleta: <strong className="text-slate-800">{athlete.fullName}</strong> • Objetivo:{" "}

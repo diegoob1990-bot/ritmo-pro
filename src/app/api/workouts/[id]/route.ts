@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { athletes, coachAlerts, workouts } from "@/db/schema";
 import { eq } from "drizzle-orm";
+import { getSession } from "@/lib/auth";
 import {
   evaluateOverloadFromLogs,
   formatPace,
@@ -22,9 +23,16 @@ export async function PATCH(
     if (!existing) {
       return NextResponse.json({ error: "Treino não encontrado." }, { status: 404 });
     }
+    const session = getSession(req);
+    if (!session || (session.role === "athlete" && session.athleteId !== existing.athleteId)) {
+      return NextResponse.json({ error: "Você não tem permissão para alterar este treino." }, { status: 403 });
+    }
 
     const body = await req.json();
-    const status = String(body.status ?? "completed");
+    const status = session.role === "athlete" ? "completed" : String(body.status ?? "completed");
+    if (status !== "completed" && status !== "pending") {
+      return NextResponse.json({ error: "Status de treino inválido." }, { status: 400 });
+    }
 
     if (status === "pending") {
       const [reset] = await db

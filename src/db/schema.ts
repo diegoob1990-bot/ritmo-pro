@@ -7,7 +7,10 @@ import {
   boolean,
   timestamp,
   jsonb,
+  uniqueIndex,
+  index,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 
 export interface IntervalBlock {
   reps: number;
@@ -29,6 +32,7 @@ export interface StrengthExercisePrescription {
   guidance: string;
   runningBenefit: string;
   imageUrl: string;
+  alternatives?: string[];
 }
 
 export const athletes = pgTable("athletes", {
@@ -44,7 +48,7 @@ export const athletes = pgTable("athletes", {
   strengthDaysPerWeek: integer("strength_days_per_week").notNull(),
   preferredRunDays: jsonb("preferred_run_days").$type<number[]>().notNull(),
   preferredStrengthDays: jsonb("preferred_strength_days").$type<number[]>().notNull(),
-  mainGoal: text("main_goal").notNull(), // '5km' | '10km' | '21km' | 'condicionamento' | 'comecar'
+  mainGoal: text("main_goal").notNull(), // '5km' | '10km' | '21km' | '42km' | 'condicionamento' | 'comecar'
   injuryHistory: text("injury_history").default(""),
   maxHrKnown: integer("max_hr_known"),
   restingHrKnown: integer("resting_hr_known"),
@@ -58,6 +62,39 @@ export const athletes = pgTable("athletes", {
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+
+export const authRateLimits = pgTable("auth_rate_limits", {
+  keyHash: text("key_hash").primaryKey(),
+  attempts: integer("attempts").default(0).notNull(),
+  windowStartedAt: timestamp("window_started_at").defaultNow().notNull(),
+  blockedUntil: timestamp("blocked_until"),
+});
+
+
+export const authSessions = pgTable("auth_sessions", {
+  id: text("id").primaryKey(),
+  subject: text("subject").notNull(),
+  role: text("role").notNull(),
+  athleteId: integer("athlete_id"),
+  expiresAt: timestamp("expires_at").notNull(),
+  revokedAt: timestamp("revoked_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [index("auth_sessions_subject_idx").on(table.subject), index("auth_sessions_expires_idx").on(table.expiresAt)]);
+
+export const authUsers = pgTable("auth_users", {
+  id: serial("id").primaryKey(),
+  role: text("role").notNull(), // 'coach' | 'athlete'
+  athleteId: integer("athlete_id").references(() => athletes.id, { onDelete: "cascade" }),
+  dateOfBirth: text("date_of_birth"), // YYYY-MM-DD; not unique because birthdays can coincide
+  passwordHash: text("password_hash"),
+  activationCodeHash: text("activation_code_hash"),
+  activatedAt: timestamp("activated_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("auth_users_athlete_id_unique").on(table.athleteId).where(sql`${table.athleteId} IS NOT NULL`),
+  index("auth_users_dob_idx").on(table.dateOfBirth),
+]);
 
 export const threeKmTests = pgTable("three_km_tests", {
   id: serial("id").primaryKey(),
@@ -82,10 +119,10 @@ export const workouts = pgTable("workouts", {
   athleteId: integer("athlete_id")
     .notNull()
     .references(() => athletes.id, { onDelete: "cascade" }),
-  weekNumber: integer("week_number").notNull(), // 1..12
+  weekNumber: integer("week_number").notNull(), // 1..24
   dayOfWeek: integer("day_of_week").notNull(), // 1=Seg .. 7=Dom
   scheduledDate: text("scheduled_date").notNull(), // YYYY-MM-DD
-  phase: text("phase").notNull(), // 'base' | 'desenvolvimento' | 'consolidacao'
+  phase: text("phase").notNull(), // 'base' | 'desenvolvimento' | 'consolidacao' | 'especifico' | 'polimento'
   category: text("category").notNull(), // 'regenerativo' | 'rodagem_leve' | 'longao' | 'ritmado' | 'intervalado' | 'musculacao' | 'descanso' | 'teste_3km'
   title: text("title").notNull(),
   subtitle: text("subtitle").default(""),

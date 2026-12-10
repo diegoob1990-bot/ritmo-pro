@@ -68,6 +68,7 @@ export const GOAL_LABELS: Record<string, string> = {
   "5km": "Performance nos 5 km",
   "10km": "Performance nos 10 km",
   "21km": "Meia Maratona (21 km)",
+  "42km": "Maratona (42 km)",
   condicionamento: "Melhorar Condicionamento",
   comecar: "Começar a Correr",
 };
@@ -109,6 +110,20 @@ export const PHASE_META: Record<
     weeks: "Semanas 9 a 12",
     summary: "Treinos específicos para o objetivo, velocidade, consolidação dos ritmos e polimento para o teste final.",
     color: "orange",
+  },
+  especifico: {
+    name: "Preparação específica para maratona",
+    months: "Meses 4 e 5",
+    weeks: "Semanas 13 a 20",
+    summary: "Longões progressivos, resistência específica e semanas de assimilação para preparar a distância de 42 km.",
+    color: "orange",
+  },
+  polimento: {
+    name: "Polimento e redução de carga",
+    months: "Mês 6",
+    weeks: "Semanas 21 a 24",
+    summary: "Redução gradual do volume, manutenção leve da intensidade e recuperação para a prova.",
+    color: "emerald",
   },
 };
 

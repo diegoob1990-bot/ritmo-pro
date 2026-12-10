@@ -9,7 +9,7 @@ import {
   compareThreeKmTests,
   formatPace,
   formatTimeMMSS,
-  generateTwelveWeekPlan,
+  generateTrainingPlan,
 } from "@/lib/coaching-engine";
 
 export async function POST(
@@ -76,10 +76,10 @@ export async function POST(
       .returning();
 
     if (isInitial) {
-      // Unlock plan and generate individualized 12-week plan!
+      // Unlock plan and generate the cycle selected for this athlete (12 or 24 weeks).
       await db.delete(workouts).where(eq(workouts.athleteId, athleteId));
 
-      const planRows = generateTwelveWeekPlan(athlete, createdTest, new Date());
+      const planRows = generateTrainingPlan(athlete, createdTest, new Date());
       await db.insert(workouts).values(planRows);
 
       await db
@@ -94,7 +94,7 @@ export async function POST(
       await db.insert(coachAlerts).values({
         athleteId,
         severity: "info",
-        title: "Planejamento de 12 Semanas Liberado!",
+        title: "Planejamento de Treinamento Liberado!",
         message: `Teste inicial de 3 km registrado em ${formatTimeMMSS(
           createdTest.totalTimeSeconds
         )} (${formatPace(createdTest.avgPaceSecPerKm)} • ${
@@ -109,6 +109,7 @@ export async function POST(
         {
           test: createdTest,
           planGenerated: true,
+          cycleWeeks: athlete.mainGoal === "42km" ? 24 : 12,
           workoutsCount: planRows.length,
         },
         { status: 201 }

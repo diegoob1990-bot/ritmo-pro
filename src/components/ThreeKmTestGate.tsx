@@ -357,7 +357,7 @@ export function ThreeKmTestGate({
               {submitting
                 ? "Calculando ritmos e montando planilha..."
                 : mode === "initial"
-                ? "Calcular Ritmos e Liberar Planilha de 12 Semanas"
+                ? "Calcular Ritmos e Liberar Planilha"
                 : "Registrar Reavaliação e Atualizar Ritmos"}
             </button>
           </div>

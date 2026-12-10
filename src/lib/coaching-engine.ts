@@ -485,7 +485,7 @@ export function getDefaultDaysForAvailability(runDays: number, strengthDays: num
   };
   return {
     runDaysList: runMap[Math.max(2, Math.min(6, runDays))] ?? [2, 4, 7],
-    strengthDaysList: strengthMap[Math.max(2, Math.min(4, strengthDays))] ?? [1, 5],
+    strengthDaysList: strengthDays <= 0 ? [] : strengthDays <= 4 ? (strengthMap[strengthDays] ?? [1, 5]) : [1, 2, 3, 4, 5, 6, 7].slice(0, Math.min(7, strengthDays)),
   };
 }
 
@@ -509,7 +509,7 @@ export interface GeneratedWorkoutRow {
   weekNumber: number;
   dayOfWeek: number;
   scheduledDate: string;
-  phase: "base" | "desenvolvimento" | "consolidacao";
+  phase: "base" | "desenvolvimento" | "consolidacao" | "especifico" | "polimento";
   category: string;
   title: string;
   subtitle: string;
@@ -529,7 +529,7 @@ export interface GeneratedWorkoutRow {
   status: string;
 }
 
-export function generateTwelveWeekPlan(
+export function generateTrainingPlan(
   athlete: Athlete,
   test: ThreeKmTest,
   startDateInput?: Date
@@ -555,7 +555,7 @@ export function generateTwelveWeekPlan(
       ? [...athlete.preferredRunDays].sort((a, b) => a - b)
       : getDefaultDaysForAvailability(athlete.runDaysPerWeek, athlete.strengthDaysPerWeek).runDaysList;
 
-  const strengthDaysList =
+  const strengthDaysList = athlete.strengthDaysPerWeek === 0 ? [] :
     Array.isArray(athlete.preferredStrengthDays) && athlete.preferredStrengthDays.length > 0
       ? [...athlete.preferredStrengthDays].sort((a, b) => a - b)
       : getDefaultDaysForAvailability(athlete.runDaysPerWeek, athlete.strengthDaysPerWeek).strengthDaysList;
@@ -572,6 +572,7 @@ export function generateTwelveWeekPlan(
     "5km": 6,
     "10km": 8,
     "21km": 11,
+    "42km": 16,
   };
   const expScale =
     athlete.experienceLevel === "iniciante" ? 0.85 : athlete.experienceLevel === "intermediario" ? 1.0 : 1.22;
@@ -586,19 +587,26 @@ export function generateTwelveWeekPlan(
     Math.round(((goalBaseLongKm[athlete.mainGoal] ?? 6) * expScale * injuryScale) * 2) / 2
   );
 
-  // Progression factors across 12 weeks (Weeks 4 and 8 are recovery/assimilation weeks; Week 12 is taper + 3km test)
-  const weekVolumeFactors = [
-    0.85, 0.95, 1.05, 0.85, // Mês 1: Base (Sem 4 = assimilação)
-    1.08, 1.15, 1.22, 0.95, // Mês 2: Desenvolvimento (Sem 8 = assimilação)
-    1.25, 1.32, 1.2, 0.72,  // Mês 3: Evolução & Consolidação (Sem 12 = polimento + teste final)
+  // Ciclo padrão de 12 semanas; maratona usa 24 semanas com base, desenvolvimento,
+  // preparação específica e polimento final. Semanas de assimilação reduzem carga.
+  const isMarathon = athlete.mainGoal === "42km";
+  const cycleWeeks = isMarathon ? 24 : 12;
+  const standardFactors = [0.85, 0.95, 1.05, 0.85, 1.08, 1.15, 1.22, 0.95, 1.25, 1.32, 1.2, 0.72];
+  const marathonFactors = [
+    0.72, 0.82, 0.92, 0.76, 0.98, 1.05, // Base
+    0.86, 1.08, 1.16, 0.90, 1.18, 1.24, // Desenvolvimento
+    1.00, 1.22, 1.28, 0.98, 1.30, 1.34, 1.18, 0.92, // Específico + assimilação
+    0.82, 0.66, 0.48, 0.30, // Polimento
   ];
+  const weekVolumeFactors = isMarathon ? marathonFactors : standardFactors;
 
   const rows: GeneratedWorkoutRow[] = [];
 
-  for (let week = 1; week <= 12; week++) {
-    const phase: "base" | "desenvolvimento" | "consolidacao" =
-      week <= 4 ? "base" : week <= 8 ? "desenvolvimento" : "consolidacao";
-    const isDeload = week === 4 || week === 8 || week === 12;
+  for (let week = 1; week <= cycleWeeks; week++) {
+    const phase: GeneratedWorkoutRow["phase"] = !isMarathon
+      ? week <= 4 ? "base" : week <= 8 ? "desenvolvimento" : "consolidacao"
+      : week <= 6 ? "base" : week <= 12 ? "desenvolvimento" : week <= 20 ? "especifico" : "polimento";
+    const isDeload = isMarathon ? [4, 7, 10, 13, 16, 20].includes(week) : [4, 8, 12].includes(week);
     const volFactor = weekVolumeFactors[week - 1];
 
     // Determine running roles for the chosen run days in this week
@@ -607,7 +615,7 @@ export function generateTwelveWeekPlan(
     const runRoleByDay = new Map<number, string>();
 
     runDaysList.forEach((day, idx) => {
-      if (week === 12 && idx === numRuns - 1) {
+      if (!isMarathon && week === 12 && idx === numRuns - 1) {
         runRoleByDay.set(day, "teste_3km");
         return;
       }
@@ -625,13 +633,13 @@ export function generateTwelveWeekPlan(
       } else if (numRuns === 4) {
         if (idx === 0) runRoleByDay.set(day, "rodagem_leve");
         if (idx === 1) runRoleByDay.set(day, week === 1 ? "rodagem_leve" : "intervalado");
-        if (idx === 2) runRoleByDay.set(day, week === 12 ? "regenerativo" : week <= 2 ? "regenerativo" : "ritmado");
+        if (idx === 2) runRoleByDay.set(day, (!isMarathon && week === 12) || (isMarathon && week >= 21) ? "regenerativo" : week <= 2 ? "regenerativo" : "ritmado");
       } else {
         // 5 or 6 run days: strictly interleave quality and easy/regenerative!
         if (idx === 0) runRoleByDay.set(day, "regenerativo");
         else if (idx === 1) runRoleByDay.set(day, "intervalado");
         else if (idx === 2) runRoleByDay.set(day, "rodagem_leve");
-        else if (idx === 3) runRoleByDay.set(day, week === 12 ? "regenerativo" : "ritmado");
+        else if (idx === 3) runRoleByDay.set(day, (!isMarathon && week === 12) || (isMarathon && week >= 21) ? "regenerativo" : "ritmado");
         else runRoleByDay.set(day, "regenerativo");
       }
     });
@@ -641,7 +649,7 @@ export function generateTwelveWeekPlan(
     for (let day = 1; day <= 7; day++) {
       const scheduledDate = addDays(startMonday, (week - 1) * 7 + (day - 1));
       const runRole = runRoleByDay.get(day);
-      const hasStrength = strengthDaysList.includes(day) && !(week === 12 && day >= 6);
+      const hasStrength = strengthDaysList.includes(day) && !((!isMarathon && week === 12 && day >= 6) || (isMarathon && week >= 21));
 
       // 1. Add Running Workout if scheduled on this day
       if (runRole) {
@@ -654,7 +662,7 @@ export function generateTwelveWeekPlan(
             phase,
             category: "teste_3km",
             title: "Reavaliação Final — Teste de 3 km",
-            subtitle: "Comparativo de evolução das 12 semanas",
+            subtitle: `Comparativo de evolução do ciclo de ${cycleWeeks} semanas`,
             distanceKm: 5, // 2km aquecimento/desaquecimento + 3km teste
             estimatedDurationMin: 35,
             targetPaceMinSec: Math.round(test.avgPaceSecPerKm * 0.96),
@@ -668,7 +676,7 @@ export function generateTwelveWeekPlan(
             executionGuidance:
               "Faça 10 a 15 minutos de aquecimento progressivo + 3 acelerações curtas. Percorra os 3 km em terreno plano na maior intensidade sustentável possível, mantendo ritmo constante. Registre o resultado na aba Reavaliação para recalcular seus ritmos e gerar seu relatório final.",
             coachObjective:
-              "Mensurar o ganho real de desempenho, evolução de pace e eficiência cardiovascular ao final do ciclo de 12 semanas.",
+              `Mensurar o ganho real de desempenho, evolução de pace e eficiência cardiovascular ao final do ciclo de ${cycleWeeks} semanas.`,
             plannedLoad: 68,
             status: "pending",
           });
@@ -737,13 +745,15 @@ export function generateTwelveWeekPlan(
             "5km": 10,
             "10km": 14,
             "21km": 19,
+            "42km": 32,
           };
-          const maxLong = (goalLongMax[athlete.mainGoal] ?? 12) * expScale;
-          const rawLong = baseLongStartKm + (week - 1) * ((maxLong - baseLongStartKm) / 10);
-          const dist = Math.max(
-            4.5,
-            Math.round((isDeload ? rawLong * 0.78 : rawLong) * 2) / 2
-          );
+          const maxLong = isMarathon ? Math.min(32, goalLongMax[athlete.mainGoal]) : (goalLongMax[athlete.mainGoal] ?? 12) * expScale;
+          const progressWeeks = isMarathon ? 18 : 10;
+          const rawLong = baseLongStartKm + Math.min(week - 1, progressWeeks) * ((maxLong - baseLongStartKm) / progressWeeks);
+          const taperFactor = isMarathon && week >= 21 ? ({ 21: 0.78, 22: 0.62, 23: 0.45, 24: 0.30 } as Record<number, number>)[week] : 1;
+          const dist = isMarathon && week === 24
+            ? 42.2
+            : Math.max(4.5, Math.round((isDeload ? rawLong * 0.78 : rawLong * taperFactor) * 2) / 2);
           const avgPace = (longP.paceMinSec + longP.paceMaxSec) / 2;
           const durMin = Math.round((dist * avgPace) / 60);
           rows.push({
@@ -753,9 +763,10 @@ export function generateTwelveWeekPlan(
             scheduledDate,
             phase,
             category: "longao",
-            title: `Treino Longo (Longão) — ${dist} km`,
-            subtitle:
-              phase === "base"
+            title: isMarathon && week === 24 ? "Prova-alvo — Maratona (42,2 km)" : `Treino Longo (Longão) — ${dist} km`,
+            subtitle: isMarathon && week === 24
+              ? "Semana da prova — executar somente se houver preparação adequada e liberação do treinador"
+              : phase === "base"
                 ? "Resistência aeróbica progressiva"
                 : phase === "desenvolvimento"
                 ? "Volume contínuo com controle de ritmo"
@@ -770,7 +781,9 @@ export function generateTwelveWeekPlan(
             restIntervals: "Ritmo contínuo — hidratação a cada 20–25 min",
             intervalsDetail: null,
             strengthExercises: null,
-            executionGuidance: `Inicie nos primeiros 2 km no limite mais lento (${formatPace(longP.paceMaxSec)}) e estabilize entre ${longP.paceRangeLabel}. Controle a frequência cardíaca para não subir cedo demais.${injuryExtraNote}`,
+            executionGuidance: isMarathon && week === 24
+              ? `Prova-alvo de 42,2 km. Largue conservador, respeite a estratégia de ritmo e hidratação previamente testada e não tente compensar tempo perdido acelerando. A participação depende de preparação progressiva, ausência de sinais de lesão e avaliação do treinador.${injuryExtraNote}`
+              : `Inicie nos primeiros 2 km no limite mais lento (${formatPace(longP.paceMaxSec)}) e estabilize entre ${longP.paceRangeLabel}. Controle a frequência cardíaca para não subir cedo demais.${injuryExtraNote}`,
             coachObjective:
               "Expandir resistência aeróbica, tolerância muscular à distância e eficiência energética para o objetivo principal.",
             plannedLoad: Math.round(durMin * 1.05),
@@ -824,7 +837,7 @@ export function generateTwelveWeekPlan(
             11: { dist: 800, reps: 6 },
             12: { dist: 400, reps: 4 }, // taper sharpness
           };
-          const chosen = intervalScheduleByWeek[week] ?? { dist: 800, reps: 5 };
+          const chosen = intervalScheduleByWeek[isMarathon ? ((week - 1) % 12) + 1 : week] ?? { dist: 800, reps: 5 };
           const adjustedReps =
             athlete.experienceLevel === "iniciante"
               ? Math.max(2, chosen.reps - 1)
@@ -880,7 +893,7 @@ export function generateTwelveWeekPlan(
         const session = getStrengthSessionForSlot(
           strengthSlotCounter,
           athlete.strengthDaysPerWeek,
-          phase,
+          phase === "especifico" || phase === "polimento" ? "consolidacao" : phase,
           athlete.experienceLevel,
           isDeload
         );
@@ -959,6 +972,9 @@ export interface OverloadEvaluation {
   recommendation: string;
   shouldAdjustNextWorkout: boolean;
 }
+
+/** @deprecated Use generateTrainingPlan; kept for existing demo utilities. */
+export const generateTwelveWeekPlan = generateTrainingPlan;
 
 export function evaluateOverloadFromLogs(
   recentCompletedWorkouts: Workout[],

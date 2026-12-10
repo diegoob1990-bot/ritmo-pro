@@ -29,15 +29,16 @@ export function CalendarTab({ data, onSelectWorkout }: CalendarTabProps) {
   const [selectedWeek, setSelectedWeek] = useState<number>(data.athlete.currentWeek || 1);
 
   const weeklySummary = useMemo(() => {
-    return Array.from({ length: 12 }, (_, idx) => {
+    const cycleLength = data.athlete.mainGoal === "42km" ? 24 : 12;
+    return Array.from({ length: cycleLength }, (_, idx) => {
       const week = idx + 1;
       const items = data.workouts.filter((w) => w.weekNumber === week);
       const activeItems = items.filter((w) => w.category !== "descanso");
       const completed = activeItems.filter((w) => w.status === "completed").length;
       const km = items.reduce((acc, w) => acc + (w.distanceKm ?? 0), 0);
       const strengthCount = items.filter((w) => w.category === "musculacao").length;
-      const phase = week <= 4 ? "base" : week <= 8 ? "desenvolvimento" : "consolidacao";
-      const isDeload = week === 4 || week === 8 || week === 12;
+      const phase = items[0]?.phase ?? (week <= 4 ? "base" : week <= 8 ? "desenvolvimento" : "consolidacao");
+      const isDeload = data.athlete.mainGoal === "42km" ? [4, 7, 10, 13, 16, 20, 21, 22, 23, 24].includes(week) : [4, 8, 12].includes(week);
       return {
         week,
         phase,
@@ -48,10 +49,9 @@ export function CalendarTab({ data, onSelectWorkout }: CalendarTabProps) {
         isDeload,
       };
     });
-  }, [data.workouts]);
+  }, [data.workouts, data.athlete.mainGoal]);
 
-  const currentPhaseKey =
-    selectedWeek <= 4 ? "base" : selectedWeek <= 8 ? "desenvolvimento" : "consolidacao";
+  const currentPhaseKey = weeklySummary[selectedWeek - 1]?.phase ?? "base";
   const phaseInfo = PHASE_META[currentPhaseKey];
   const weekStats = weeklySummary[selectedWeek - 1];
 
@@ -72,10 +72,10 @@ export function CalendarTab({ data, onSelectWorkout }: CalendarTabProps) {
     <div className="space-y-6">
       {/* 3-Phase Program Overview Strip */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {(["base", "desenvolvimento", "consolidacao"] as const).map((phaseKey, idx) => {
+        {(data.athlete.mainGoal === "42km" ? ["base", "desenvolvimento", "especifico", "polimento"] : ["base", "desenvolvimento", "consolidacao"]).map((phaseKey) => {
           const info = PHASE_META[phaseKey];
           const isActive = currentPhaseKey === phaseKey;
-          const startWeek = idx * 4 + 1;
+          const startWeek = weeklySummary.find((w) => w.phase === phaseKey)?.week ?? 1;
           return (
             <button
               type="button"
@@ -113,7 +113,7 @@ export function CalendarTab({ data, onSelectWorkout }: CalendarTabProps) {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
             <CalendarIcon className="h-4 w-4 text-orange-600" />
-            Planilha Completa de 12 Semanas
+            Planilha Completa de {weeklySummary.length} Semanas
           </h2>
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
             <span>Rotina personalizada:</span>
@@ -123,7 +123,7 @@ export function CalendarTab({ data, onSelectWorkout }: CalendarTabProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-6 lg:grid-cols-12 gap-2">
+        <div className={`grid grid-cols-3 sm:grid-cols-6 ${weeklySummary.length === 24 ? "lg:grid-cols-12" : "lg:grid-cols-12"} gap-2`}>
           {weeklySummary.map((w) => {
             const active = selectedWeek === w.week;
             const allDone = w.totalActive > 0 && w.completed === w.totalActive;

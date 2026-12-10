@@ -398,6 +398,28 @@ function getByIds(
         guidance: ex.guidance,
         runningBenefit: ex.runningBenefit,
         imageUrl: ex.imageUrl,
+        alternatives: ({
+          "agachamento": ["Agachamento com halteres", "Agachamento livre com peso corporal"],
+          "leg-press": ["Agachamento goblet com halter", "Agachamento livre"],
+          "cadeira-extensora": ["Agachamento espanhol com faixa", "Step-up em banco baixo"],
+          "mesa-flexora": ["Flexão de joelhos com bola suíça", "Ponte de posterior deslizando os pés em toalha"],
+          "stiff": ["Stiff com halteres", "Bom dia com elástico"],
+          "elevacao-pelvica": ["Ponte de glúteos no solo", "Ponte unilateral"],
+          "afundo-passada": ["Afundo com peso corporal", "Step-up em banco baixo"],
+          "panturrilhas": ["Elevação de panturrilha em degrau", "Elevação unilateral com apoio"],
+          "abdutores-adutores": ["Abdução lateral de quadril deitado", "Caminhada lateral com miniband"],
+          "supino": ["Flexão de braços", "Supino com halteres"],
+          "remada": ["Remada curvada com halteres", "Remada unilateral com halter"],
+          "puxada": ["Pullover com halter", "Remada com elástico preso em ponto firme"],
+          "desenvolvimento-ombros": ["Desenvolvimento com halteres", "Elevação lateral com halteres"],
+          "biceps": ["Rosca direta com halteres", "Rosca com elástico"],
+          "triceps": ["Tríceps testa com halter", "Extensão de tríceps com elástico"],
+          "prancha": ["Prancha com joelhos apoiados", "Dead bug"],
+          "prancha-lateral": ["Prancha lateral com joelhos apoiados", "Abdução lateral de quadril"],
+          "abdominais": ["Dead bug", "Bird dog"],
+          "estabilidade-quadril": ["Clamshell sem miniband", "Ponte unilateral"],
+          "equilibrio-unilateral": ["Apoio unipodal no chão", "Avião unilateral sem carga"],
+        } as Record<string, string[]>)[ex.id] ?? ["Use halteres ou peso corporal para reproduzir o mesmo padrão de movimento."],
       };
     });
 }

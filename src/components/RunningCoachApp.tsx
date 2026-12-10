@@ -26,6 +26,7 @@ import { ZonesAndPacesTab } from "./ZonesAndPacesTab";
 import { StrengthTab } from "./StrengthTab";
 import { EvolutionTab } from "./EvolutionTab";
 import { SubscriptionAndReportTab } from "./SubscriptionAndReportTab";
+import { AuthScreen } from "./AuthScreen";
 
 type TabKey =
   | "painel"
@@ -42,7 +43,7 @@ const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { key: "painel", label: "Painel Principal", shortLabel: "Painel", icon: LayoutDashboard },
-  { key: "calendario", label: "Planilha 12 Semanas", shortLabel: "Planilha", icon: Calendar },
+  { key: "calendario", label: "Planilha de Treino", shortLabel: "Planilha", icon: Calendar },
   { key: "zonas", label: "Zonas FC & Ritmos", shortLabel: "Ritmos", icon: Gauge },
   { key: "musculacao", label: "Musculação Corrida", shortLabel: "Força", icon: Dumbbell },
   { key: "evolucao", label: "Evolução & Reavaliação", shortLabel: "Evolução", icon: TrendingUp },
@@ -51,6 +52,8 @@ const NAV_ITEMS: Array<{
 
 export function RunningCoachApp() {
   const [athletesList, setAthletesList] = useState<Athlete[]>([]);
+  const [authSession, setAuthSession] = useState<{ role: "coach" | "athlete"; athleteId: number | null; planExpired?: boolean; planEndDate?: string | null } | null>(null);
+  const [authChecked, setAuthChecked] = useState(false);
   const [selectedAthleteId, setSelectedAthleteId] = useState<number | null>(null);
   const [athleteData, setAthleteData] = useState<AthleteStateResponse | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>("painel");
@@ -67,6 +70,7 @@ export function RunningCoachApp() {
   }, []);
 
   const fetchAthletesList = useCallback(async (preferredId?: number) => {
+    if (authSession?.role !== "coach") return;
     const res = await fetch("/api/athletes");
     const json = await res.json();
     const list: Athlete[] = json.athletes ?? [];
@@ -76,7 +80,7 @@ export function RunningCoachApp() {
     } else if (list.length > 0) {
       setSelectedAthleteId((prev) => prev ?? list[0].id);
     }
-  }, []);
+  }, [authSession]);
 
   const fetchAthleteState = useCallback(async (athleteId: number) => {
     const res = await fetch(`/api/athletes/${athleteId}`);
@@ -88,14 +92,26 @@ export function RunningCoachApp() {
 
   useEffect(() => {
     (async () => {
+      try {
+        const res = await fetch("/api/auth/me");
+        if (res.ok) {
+          const session = await res.json();
+          setAuthSession({ role: session.role, athleteId: session.athleteId ?? null, planExpired: Boolean(session.planExpired), planEndDate: session.planEndDate ?? null });
+        }
+      } finally { setAuthChecked(true); }
+    })();
+  }, []);
+
+  useEffect(() => {
+    if (!authSession) return;
+    (async () => {
       setLoading(true);
       try {
-        await fetchAthletesList();
-      } finally {
-        setLoading(false);
-      }
+        if (authSession.role === "coach") await fetchAthletesList();
+        else if (authSession.athleteId) setSelectedAthleteId(authSession.athleteId);
+      } finally { setLoading(false); }
     })();
-  }, [fetchAthletesList]);
+  }, [authSession, fetchAthletesList]);
 
   useEffect(() => {
     if (!selectedAthleteId) return;
@@ -130,6 +146,19 @@ export function RunningCoachApp() {
   const planLockedBy3k = athleteData ? !athleteData.athlete.planUnlocked : false;
   const planExpired = athleteData ? athleteData.subscription.isExpired : false;
 
+  if (!authChecked) return <div className="min-h-screen bg-[#0B1120] flex items-center justify-center text-white">Carregando RitmoPro...</div>;
+  if (!authSession) return <AuthScreen onAuthenticated={setAuthSession} />;
+  if (authSession.role === "athlete" && (authSession.planExpired || (athleteData && planExpired))) return (
+    <main className="min-h-screen bg-[#0B1120] flex items-center justify-center p-5">
+      <section className="w-full max-w-lg rounded-3xl bg-white p-8 text-center shadow-2xl">
+        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-100 text-rose-600"><Lock className="h-7 w-7" /></div>
+        <h1 className="text-2xl font-black text-slate-900">Seu plano RitmoPro venceu</h1>
+        <p className="mt-3 text-sm leading-6 text-slate-600">O período de acesso terminou{(authSession.planEndDate || athleteData?.subscription.endDateIso) ? ` em ${new Date(authSession.planEndDate || athleteData!.subscription.endDateIso).toLocaleDateString("pt-BR")}` : ""}. Para continuar acessando seus treinos e sua evolução, entre em contato com seu treinador para renovar o plano.</p>
+        <button type="button" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); setAuthSession(null); setAthleteData(null); setSelectedAthleteId(null); }} className="mt-6 w-full rounded-xl bg-orange-600 py-3 font-bold text-white">Sair da conta</button>
+      </section>
+    </main>
+  );
+
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#F3F5F8]">
       {/* DESKTOP CARBON SIDEBAR */}
@@ -144,13 +173,13 @@ export function RunningCoachApp() {
               RitmoPro
             </span>
             <span className="text-[11px] font-medium text-slate-400">
-              Treinador Virtual • 12 Semanas
+              Treinador Virtual • Planos Personalizados
             </span>
           </div>
         </div>
 
         {/* Athlete Profile Switcher */}
-        <div className="px-4 py-4 border-b border-slate-800/80 space-y-2.5">
+        {authSession.role === "coach" && <div className="px-4 py-4 border-b border-slate-800/80 space-y-2.5">
           <label className="block text-[10px] font-bold uppercase tracking-widest text-slate-400 px-1">
             Aluno Ativo
           </label>
@@ -174,13 +203,48 @@ export function RunningCoachApp() {
 
           <button
             type="button"
+            disabled={!selectedAthleteId}
+            onClick={async () => {
+              if (!selectedAthleteId) return;
+              const current = athletesList.find((a) => a.id === selectedAthleteId);
+              const dateOfBirth = window.prompt(`Informe a data de nascimento de ${current?.fullName ?? "este aluno"} (AAAA-MM-DD):`);
+              if (!dateOfBirth) return;
+              const response = await fetch(`/api/auth/athletes/${selectedAthleteId}`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ dateOfBirth }),
+              });
+              const result = await response.json();
+              if (!response.ok) { showToast(result.error || "Não foi possível gerar o acesso."); return; }
+              window.alert(`Código de ativação do aluno: ${result.activationCode}\n\nEntregue este código ao aluno. Ele só poderá ser usado uma vez.`);
+            }}
+            className="w-full rounded-xl border border-emerald-800/60 px-3.5 py-2 text-xs font-bold text-emerald-300 hover:bg-emerald-950/40 disabled:opacity-40"
+          >Gerar / redefinir acesso do aluno</button>
+          <button
+            type="button"
+            disabled={!selectedAthleteId}
+            onClick={async () => {
+              if (!selectedAthleteId) return;
+              const current = athletesList.find((a) => a.id === selectedAthleteId);
+              if (!window.confirm(`Excluir definitivamente o cadastro de ${current?.fullName ?? "este aluno"}? Os treinos e registros associados também serão apagados. Esta ação não pode ser desfeita.`)) return;
+              const response = await fetch(`/api/athletes/${selectedAthleteId}`, { method: "DELETE" });
+              if (!response.ok) { const result = await response.json(); showToast(result.error || "Não foi possível excluir o aluno."); return; }
+              setAthleteData(null); setSelectedAthleteId(null);
+              await fetchAthletesList();
+              showToast("Cadastro do aluno excluído.");
+            }}
+            className="w-full rounded-xl border border-rose-900/60 px-3.5 py-2 text-xs font-bold text-rose-300 hover:bg-rose-950/40 disabled:opacity-40"
+          >Excluir aluno selecionado</button>
+          <button
+            type="button"
             onClick={() => setShowOnboarding(true)}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-3.5 py-2.5 text-xs font-bold text-white hover:bg-orange-500 transition shadow-sm"
           >
             <UserPlus className="h-3.5 w-3.5" />
             Novo Aluno (Avaliação Inicial)
           </button>
-        </div>
+        </div>}
+        {authSession.role === "athlete" && <div className="px-6 py-4 border-b border-slate-800/80 text-sm font-semibold text-slate-300">Área do aluno</div>}
 
         {/* Navigation Links */}
         <nav className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
@@ -247,6 +311,7 @@ export function RunningCoachApp() {
             </div>
           </div>
         )}
+        <button type="button" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); setAuthSession(null); setAthleteData(null); setSelectedAthleteId(null); }} className="m-4 rounded-lg border border-slate-700 px-3 py-2 text-xs font-bold text-slate-300">Sair da conta</button>
       </aside>
 
       {/* MOBILE TOP HEADER */}
@@ -257,7 +322,7 @@ export function RunningCoachApp() {
           </div>
           <div className="min-w-0">
             <span className="text-sm font-extrabold block leading-none">RitmoPro</span>
-            <select
+            {authSession.role === "coach" ? <select
               value={selectedAthleteId ?? ""}
               onChange={(e) => {
                 setSelectedAthleteId(Number(e.target.value));
@@ -270,18 +335,19 @@ export function RunningCoachApp() {
                   {a.fullName}
                 </option>
               ))}
-            </select>
+            </select> : <span className="mt-0.5 block text-[11px] text-orange-300">Área do aluno</span>}
           </div>
         </div>
 
-        <button
+        {authSession.role === "coach" && <button
           type="button"
           onClick={() => setShowOnboarding(true)}
           className="inline-flex items-center gap-1.5 rounded-lg bg-orange-600 px-3 py-1.5 text-xs font-bold text-white"
         >
           <UserPlus className="h-3.5 w-3.5" />
           Novo Aluno
-        </button>
+        </button>}
+        <button type="button" onClick={async () => { await fetch("/api/auth/logout", { method: "POST" }); setAuthSession(null); setAthleteData(null); setSelectedAthleteId(null); }} className="text-xs font-bold text-slate-300">Sair</button>
       </header>
 
       {/* MAIN CONTENT AREA */}
@@ -311,7 +377,7 @@ export function RunningCoachApp() {
               </div>
               <div className="space-y-2">
                 <h1 className="text-2xl font-extrabold text-slate-900">
-                  Seu Plano de 90 Dias (12 Semanas) Foi Encerrado
+                  Seu ciclo de treinamento foi encerrado
                 </h1>
                 <p className="text-sm text-slate-600 leading-relaxed">
                   Os recursos exclusivos de treinamento foram encerrados automaticamente ao completar 90 dias, conforme nossas regras transparentes.{" "}
@@ -338,7 +404,7 @@ export function RunningCoachApp() {
                 await handleRefresh();
                 setActiveTab("painel");
                 showToast(
-                  "Teste de 3 km registrado! Zonas cardíacas, ritmos individualizados e sua planilha de 12 semanas foram liberados."
+                  `Teste de 3 km registrado! Zonas cardíacas, ritmos individualizados e sua planilha de ${athleteData.athlete.mainGoal === "42km" ? 24 : 12} semanas foram liberados.`
                 );
               }}
             />
@@ -419,17 +485,23 @@ export function RunningCoachApp() {
       </nav>
 
       {/* ONBOARDING MODAL */}
-      <OnboardingModal
+      {authSession.role === "coach" && <OnboardingModal
         open={showOnboarding}
         onClose={() => setShowOnboarding(false)}
-        onCreated={async (newAthleteId) => {
+        onCreated={async (newAthleteId, dateOfBirth) => {
           await fetchAthletesList(newAthleteId);
+          const accessRes = await fetch(`/api/auth/athletes/${newAthleteId}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dateOfBirth }) });
+          const accessData = await accessRes.json();
+          if (accessRes.ok) window.alert(`Aluno cadastrado!
+
+Código de primeiro acesso (entregue ao aluno): ${accessData.activationCode}
+
+O código só pode ser usado uma vez.`);
+          else window.alert(`Aluno cadastrado, mas não foi possível gerar o acesso: ${accessData.error || "erro desconhecido"}. Gere o acesso pelo painel do treinador.`);
           setActiveTab("painel");
-          showToast(
-            "Cadastro concluído! Agora realize e registre o Teste Inicial de 3 km para liberar sua planilha personalizada."
-          );
+          showToast("Cadastro concluído! O aluno já pode ativar a conta. Registre o Teste Inicial de 3 km para liberar a planilha.");
         }}
-      />
+      />}
 
       {/* WORKOUT DETAIL & LOG MODAL */}
       {selectedWorkout && (

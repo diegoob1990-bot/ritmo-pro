@@ -73,6 +73,21 @@ export function StrengthTab({ data, onSelectWorkout }: StrengthTabProps) {
         <h2 className="text-base font-extrabold text-slate-900">
           Suas Sessões de Musculação na Semana {data.athlete.currentWeek}
         </h2>
+        {currentWeekStrength.length === 0 && data.athlete.strengthDaysPerWeek > 0 && (
+          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
+            <h3 className="font-extrabold text-amber-950">Opção alternativa de força</h3>
+            <p className="mt-1 text-sm leading-relaxed text-amber-900">Não há uma sessão de musculação cadastrada para esta semana. Como alternativa leve, use esta sequência sem aparelhos, mantendo 2 repetições de reserva e interrompendo se houver dor.</p>
+            <ol className="mt-3 grid gap-2 text-sm text-amber-950 sm:grid-cols-2">
+              <li><strong>1. Agachamento livre</strong> — 2 × 10–12</li>
+              <li><strong>2. Ponte de glúteos</strong> — 2 × 12–15</li>
+              <li><strong>3. Elevação de panturrilha</strong> — 2 × 12–15</li>
+              <li><strong>4. Dead bug</strong> — 2 × 8 cada lado</li>
+            </ol>
+          </div>
+        )}
+        {data.athlete.strengthDaysPerWeek === 0 && (
+          <p className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">A musculação não foi incluída na disponibilidade semanal deste aluno.</p>
+        )}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {currentWeekStrength.map((w) => {
             const done = w.status === "completed";

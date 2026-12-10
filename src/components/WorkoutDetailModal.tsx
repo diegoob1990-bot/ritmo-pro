@@ -42,6 +42,7 @@ export function WorkoutDetailModal({
   const [painLocation, setPainLocation] = useState(workout?.painLocation ?? "");
   const [athleteNotes, setAthleteNotes] = useState(workout?.athleteNotes ?? "");
   const [saving, setSaving] = useState(false);
+  const [exerciseAlternatives, setExerciseAlternatives] = useState<Record<string, string>>({});
 
   if (!workout) return null;
 
@@ -250,7 +251,7 @@ export function WorkoutDetailModal({
                     />
                     <div className="flex-1 space-y-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <h4 className="text-sm font-bold text-slate-900">{ex.name}</h4>
+                        <h4 className="text-sm font-bold text-slate-900">{exerciseAlternatives[ex.id] || ex.name}</h4>
                         <div className="flex items-center gap-1.5 font-mono text-xs font-bold">
                           <span className="rounded bg-teal-100 px-2 py-0.5 text-teal-800">
                             {ex.sets} × {ex.reps}
@@ -262,6 +263,19 @@ export function WorkoutDetailModal({
                       </div>
                       <p className="text-[11px] font-semibold text-teal-700">{ex.muscleGroup}</p>
                       <p className="text-xs text-slate-600 leading-relaxed">{ex.guidance}</p>
+                      {ex.alternatives && ex.alternatives.length > 0 && (
+                        <label className="mt-2 block text-xs text-slate-700">
+                          <span className="mb-1 block font-bold">Não tem esse aparelho? Escolha uma alternativa:</span>
+                          <select
+                            value={exerciseAlternatives[ex.id] || ex.name}
+                            onChange={(event) => setExerciseAlternatives((current) => ({ ...current, [ex.id]: event.target.value }))}
+                            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800"
+                          >
+                            <option value={ex.name}>Manter exercício original</option>
+                            {ex.alternatives.map((alternative) => <option key={alternative} value={alternative}>{alternative}</option>)}
+                          </select>
+                        </label>
+                      )}
                     </div>
                   </div>
                 ))}

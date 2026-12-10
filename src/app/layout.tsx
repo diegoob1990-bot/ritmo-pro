@@ -16,9 +16,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "RitmoPro — Treinador Virtual de Corrida Personalizado (12 Semanas)",
+  title: "RitmoPro — Treinador Virtual de Corrida Personalizado",
   description:
-    "Plataforma profissional de treinamento individualizado de corrida de 12 semanas com teste de 3 km, zonas de frequência cardíaca, ritmos personalizados, musculação para corredores e acompanhamento de evolução.",
+    "Plataforma profissional de treinamento individualizado de corrida com teste de 3 km, zonas de frequência cardíaca, ritmos personalizados, musculação para corredores e acompanhamento de evolução.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

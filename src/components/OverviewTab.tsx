@@ -58,11 +58,8 @@ export function OverviewTab({
 
   const latestTest = tests[tests.length - 1];
   const currentPhaseKey =
-    athlete.currentWeek <= 4
-      ? "base"
-      : athlete.currentWeek <= 8
-      ? "desenvolvimento"
-      : "consolidacao";
+    workouts.find((w) => w.weekNumber === athlete.currentWeek)?.phase ??
+    (athlete.currentWeek <= 4 ? "base" : athlete.currentWeek <= 8 ? "desenvolvimento" : "consolidacao");
   const phaseInfo = PHASE_META[currentPhaseKey];
 
   const currentWeekWorkouts = workouts.filter(
@@ -125,7 +122,7 @@ export function OverviewTab({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-orange-500/20 border border-orange-400/30 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-orange-300">
-                Semana {athlete.currentWeek} de 12
+                Semana {athlete.currentWeek} de {athlete.mainGoal === "42km" ? 24 : 12}
               </span>
               <span className="inline-flex items-center rounded-full bg-sky-500/20 border border-sky-400/30 px-3 py-1 text-[11px] font-semibold text-sky-200">
                 {phaseInfo.name}
@@ -233,7 +230,7 @@ export function OverviewTab({
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {activeWorkoutsOnly.length > 0
-              ? `${Math.round((completedWorkouts.length / activeWorkoutsOnly.length) * 100)}% do ciclo de 12 semanas`
+              ? `${Math.round((completedWorkouts.length / activeWorkoutsOnly.length) * 100)}% do ciclo de ${athlete.mainGoal === "42km" ? 24 : 12} semanas`
               : "—"}
           </p>
         </div>
@@ -356,7 +353,7 @@ export function OverviewTab({
               onClick={() => onNavigateTab("calendario")}
               className="inline-flex items-center gap-1 text-xs font-bold text-orange-600 hover:text-orange-700"
             >
-              Ver 12 semanas
+              Ver planilha completa
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>

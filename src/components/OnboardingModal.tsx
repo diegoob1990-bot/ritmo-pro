@@ -18,7 +18,7 @@ import { getDefaultDaysForAvailability } from "@/lib/coaching-engine";
 interface OnboardingModalProps {
   open: boolean;
   onClose: () => void;
-  onCreated: (athleteId: number) => void;
+  onCreated: (athleteId: number, dateOfBirth: string) => void;
 }
 
 export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalProps) {
@@ -29,6 +29,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
   // Step 1: Dados Pessoais & Antropometria
   const [fullName, setFullName] = useState("");
   const [age, setAge] = useState("30");
+  const [dateOfBirth, setDateOfBirth] = useState("");
   const [sex, setSex] = useState("masculino");
   const [weightKg, setWeightKg] = useState("72");
   const [heightCm, setHeightCm] = useState("175");
@@ -59,7 +60,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
   const handleStrengthDaysChange = (val: number) => {
     setStrengthDaysPerWeek(val);
     const def = getDefaultDaysForAvailability(runDaysPerWeek, val);
-    setPreferredStrengthDays(def.strengthDaysList);
+    setPreferredStrengthDays(def.strengthDaysList.slice(0, val));
   };
 
   const toggleDay = (
@@ -69,7 +70,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
     maxCount: number
   ) => {
     if (list.includes(day)) {
-      if (list.length > 1) setter(list.filter((d) => d !== day));
+      if (list.length > (setter === setPreferredStrengthDays ? 0 : 1)) setter(list.filter((d) => d !== day));
     } else if (list.length < maxCount) {
       setter([...list, day].sort((a, b) => a - b));
     } else {
@@ -86,6 +87,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
     }
     const a = Number(age);
     const w = Number(weightKg);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateOfBirth)) { setError("Informe a data de nascimento do aluno."); return false; }
     const h = Number(heightCm);
     if (!Number.isFinite(a) || a < 14 || a > 90) {
       setError("Informe uma idade entre 14 e 90 anos.");
@@ -152,7 +154,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
         setSubmitting(false);
         return;
       }
-      onCreated(data.athlete.id);
+      onCreated(data.athlete.id, dateOfBirth);
       onClose();
     } catch {
       setError("Erro de conexão ao cadastrar aluno.");
@@ -171,7 +173,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
               Avaliação Inicial Personalizada
             </p>
             <h2 className="mt-0.5 text-xl font-bold">
-              Cadastro do Aluno — Programa 12 Semanas
+              Cadastro do Aluno — Programa Personalizado
             </h2>
           </div>
           <button
@@ -246,6 +248,10 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
                 />
               </div>
 
+              <div>
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">Data de nascimento * (usada no acesso do aluno)</label>
+                <input type="date" required value={dateOfBirth} onChange={(e) => setDateOfBirth(e.target.value)} className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none" />
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-semibold text-slate-700 mb-1.5">
@@ -352,7 +358,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
 
               <div>
                 <label className="block text-sm font-semibold text-slate-700 mb-2">
-                  Objetivo principal do ciclo de 12 semanas *
+                  Objetivo principal do ciclo de treinamento *
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                   {[
@@ -361,6 +367,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
                     { id: "5km", label: "Prova de 5 km" },
                     { id: "10km", label: "Prova de 10 km" },
                     { id: "21km", label: "Meia Maratona (21 km)" },
+                    { id: "42km", label: "Maratona (42 km) — 24 semanas" },
                   ].map((g) => (
                     <button
                       type="button"
@@ -376,6 +383,11 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
                     </button>
                   ))}
                 </div>
+                {mainGoal === "42km" && (
+                  <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs leading-relaxed text-amber-900">
+                    <strong>Atenção:</strong> o ciclo de maratona é destinado a corredores com base aeróbica e volume semanal já consolidados. O teste de 3 km estima ritmos, mas não comprova preparo para 42,2 km. O treinador deve avaliar histórico recente, longões, saúde e disponibilidade antes de liberar a planilha.
+                  </p>
+                )}
               </div>
 
               {/* Run Availability */}
@@ -438,7 +450,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
                     Dias de musculação por semana
                   </label>
                   <div className="flex gap-1.5">
-                    {[2, 3, 4].map((d) => (
+                    {[0, 1, 2, 3, 4, 5, 6, 7].map((d) => (
                       <button
                         type="button"
                         key={d}
@@ -456,7 +468,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 mb-2">
-                    Escolha os {strengthDaysPerWeek} dias preferenciais de musculação ({preferredStrengthDays.length}/{strengthDaysPerWeek}):
+                    {strengthDaysPerWeek === 0 ? "Você optou por não incluir musculação neste plano." : `Escolha os ${strengthDaysPerWeek} dias preferenciais de musculação (${preferredStrengthDays.length}/${strengthDaysPerWeek}):`}
                   </p>
                   <div className="grid grid-cols-7 gap-1.5">
                     {[1, 2, 3, 4, 5, 6, 7].map((day) => {
@@ -562,7 +574,7 @@ export function OnboardingModal({ open, onClose, onCreated }: OnboardingModalPro
 
               <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-4 text-xs text-orange-900">
                 <strong>Próximo passo obrigatório:</strong> Após concluir seu cadastro, o aplicativo solicitará o seu{" "}
-                <strong>Teste Inicial de 3 km</strong> antes de liberar a planilha personalizada de 12 semanas. Assinatura com duração clara de 90 dias, sem renovação automática não autorizada.
+                <strong>Teste Inicial de 3 km</strong> antes de liberar a planilha personalizada. O ciclo tem duração de 90 dias (ou 180 dias para maratona), sem renovação automática não autorizada.
               </div>
             </div>
           )}
